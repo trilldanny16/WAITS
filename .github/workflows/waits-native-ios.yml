@@ -1,7 +1,7 @@
 name: WAITS signed iOS release (standard free Mac)
 on:
   push:
-    branches: [codex/appstore-1-0-1-build-72]
+    branches: [codex/simple-onboarding-dec05]
     paths: [native-ios/**, .github/workflows/waits-native-ios.yml]
 permissions:
   contents: read
@@ -37,6 +37,7 @@ jobs:
           node scripts/test-billing-diagnostics.cjs
           node scripts/test-subscription-plans.cjs
           node scripts/test-native-sign-in-branding.cjs
+          node scripts/test-simple-onboarding.cjs
           xcodebuild -version
           pod --version
           if ! command -v fastlane >/dev/null; then gem install fastlane --no-document; fi
@@ -58,11 +59,11 @@ jobs:
           unzip -q "$RUNNER_TEMP/waits-release.ipa" -d "$RUNNER_TEMP/waits-inspect"
           APP_PATH=$(find "$RUNNER_TEMP/waits-inspect/Payload" -maxdepth 1 -name '*.app' -type d | head -1)
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP_PATH/Info.plist")" = 'com.waitsapp.waits'
-          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$APP_PATH/Info.plist")" = '72'
-          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP_PATH/Info.plist")" = '1.0.1'
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$APP_PATH/Info.plist")" = '73'
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP_PATH/Info.plist")" = '1.0.2'
           codesign --verify --deep --strict "$APP_PATH"
           xcrun altool --upload-app --type ios --file "$RUNNER_TEMP/waits-release.ipa" --apiKey UV655VNMLL --apiIssuer a65e5dd2-bcdd-45ca-b093-fb8b6a62cfd1
-          printf 'Build 72 uploaded to Apple. Processing, internal availability, device purchase and restore remain unverified. No App Store review submitted.\n' >> "$GITHUB_STEP_SUMMARY"
+          printf 'Build 73 uploaded to Apple. Processing, internal availability, device purchase and restore remain unverified. No App Store review submitted.\n' >> "$GITHUB_STEP_SUMMARY"
       - name: Clean private signing files
         if: always()
         run: node ci/cleanup-signing.cjs
