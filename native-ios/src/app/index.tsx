@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
-import AsyncStorage from '@react-native-async-storage/async-storage'
+import { useRef, useState } from 'react'
 import * as AppleAuthentication from 'expo-apple-authentication'
 import * as Crypto from 'expo-crypto'
 import { Redirect } from 'expo-router'
@@ -8,7 +7,6 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { WebView, type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview'
 import { supabase } from '@/lib/supabase'
 import { AdaptyPaywallModal } from '@/components/AdaptyPaywallModal'
-import { ONBOARDING_SEEN_KEY } from '@/features/onboarding/draft'
 import { useAuth } from '@/providers/AuthProvider'
 
 const WAITS_ICON = require('../../assets/waits-app-icon.png')
@@ -18,10 +16,8 @@ const WAITS_APP_URL =
   'https://come-thru-gym-bud.vercel.app/'
 
 export default function WaitsApp() {
-  const { session, loading: authLoading, signOut, refreshProfile } = useAuth()
+  const { session, profile, profileLoading, profileError, loading: authLoading, signOut, refreshProfile } = useAuth()
   const webView = useRef<WebView>(null)
-  const [onboardingChecked, setOnboardingChecked] = useState(false)
-  const [onboardingSeen, setOnboardingSeen] = useState(false)
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   const [canGoBack, setCanGoBack] = useState(false)
@@ -34,21 +30,16 @@ export default function WaitsApp() {
     catch { return false }
   }
 
-  useEffect(() => {
-    void AsyncStorage.getItem(ONBOARDING_SEEN_KEY).then((value) => {
-      setOnboardingSeen(value === 'true')
-      setOnboardingChecked(true)
-    }).catch(() => {
-      // A storage failure must not strand the user on the launch spinner.
-      setOnboardingChecked(true)
-    })
-  }, [])
-
-  if (!onboardingChecked || authLoading) {
+  if (authLoading || (session && profileLoading && !profile)) {
     return <View style={styles.loading}><Image source={WAITS_ICON} style={styles.mark} /><ActivityIndicator color="#ADFF18" style={styles.spinner} /></View>
   }
-  if (!onboardingSeen) return <Redirect href="/onboarding" />
   if (!session) return <Redirect href="/(auth)/sign-in" />
+  if (profileError) return <SafeAreaView style={styles.screen}><View style={styles.error}>
+    <Text style={styles.errorTitle}>Couldn’t load your profile</Text>
+    <Text style={styles.errorBody}>Check your connection and try again.</Text>
+    <Pressable accessibilityRole="button" onPress={() => void refreshProfile().catch(() => undefined)} style={styles.retryButton}><Text style={styles.retryText}>Try again</Text></Pressable>
+  </View></SafeAreaView>
+  if (!profile?.onboarding_completed) return <Redirect href="/onboarding" />
 
   const isInsideWaits = isWaitsUrl(currentUrl)
   const showAuthBack = canGoBack && !isInsideWaits
@@ -214,7 +205,7 @@ export default function WaitsApp() {
         visible={showPaywall}
         onClose={() => setShowPaywall(false)}
         onEntitlementChanged={() => {
-          void refreshProfile()
+          void refreshProfile().catch(() => undefined)
           sendToWeb({ type: 'WAITS_ENTITLEMENT_CHANGED' })
         }}
       />

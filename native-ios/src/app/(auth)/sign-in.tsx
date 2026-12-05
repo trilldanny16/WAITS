@@ -9,7 +9,6 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/providers/AuthProvider'
 import { colors } from '@/theme'
-import { completePendingOnboarding } from '@/features/onboarding/draft'
 import Svg, { Path, SvgXml } from 'react-native-svg'
 import { WAITS_CLOCK_LOGO_XML } from '../../../assets/waits-clock-logo'
 
@@ -36,7 +35,7 @@ export default function SignIn() {
   const { user, loading } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [creating, setCreating] = useState(false)
+  const [creating, setCreating] = useState(true)
   const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [appleSubmitting, setAppleSubmitting] = useState(false)
@@ -61,7 +60,6 @@ export default function SignIn() {
         setGoogleSubmitting(false)
         return
       }
-      await completePendingOnboarding(data.user.id)
       router.replace('/')
     }
     void Linking.getInitialURL().then(async url => { if (url) await finishGoogleSignIn({ url }) }).catch(() => {
@@ -99,7 +97,6 @@ export default function SignIn() {
         setShowPassword(false)
         return
       }
-      if (result.data.user) await completePendingOnboarding(result.data.user.id)
       router.replace('/')
     } catch {
       setMessage('WAITS could not connect. Check your internet connection and try again.')
@@ -146,8 +143,6 @@ export default function SignIn() {
           },
         })
       }
-      const { data: { user: signedInUser } } = await supabase.auth.getUser()
-      if (signedInUser) await completePendingOnboarding(signedInUser.id)
       router.replace('/')
     } catch (error) {
       if (error instanceof Error && 'code' in error && error.code === 'ERR_REQUEST_CANCELED') return
@@ -176,7 +171,6 @@ export default function SignIn() {
       if (!code || callback.searchParams.has('error')) throw new Error('Google did not return a sign-in code')
       const { data: sessionData, error: sessionError } = await supabase.auth.exchangeCodeForSession(code)
       if (sessionError || !sessionData.user) throw sessionError ?? new Error('No Google session')
-      await completePendingOnboarding(sessionData.user.id)
       router.replace('/')
     } catch {
       setMessage('Google sign in could not be completed. Please try again.')
@@ -189,15 +183,12 @@ export default function SignIn() {
   return (
     <SafeAreaView style={styles.screen}>
       <KeyboardAvoidingView style={styles.content} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={styles.backRow}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={12} onPress={() => { if (creating) { setCreating(false); setPassword(''); setShowPassword(false); setMessage(null) } else { router.replace('/onboarding') } }} style={styles.backButton}>
-            <Text style={{ color: '#FFFFFF', fontSize: 18, fontWeight: '700' }}>‹ Back</Text>
-          </Pressable>
-        </View>
         <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         <View style={styles.hero}>
           <SignInLogo />
-          <Text accessibilityRole="header" style={styles.title}>{creating ? 'Create an account' : 'Log in'}</Text>
+          {creating ? <Text style={styles.step}>STEP 1 OF 2</Text> : null}
+          <Text accessibilityRole="header" style={styles.title}>{creating ? 'Create your account' : 'Welcome back'}</Text>
+          <Text style={styles.subtitle}>{creating ? 'Find your people. Train together.' : 'Sign in to get back to your workouts.'}</Text>
         </View>
 
         <View style={styles.actions}>
@@ -258,8 +249,6 @@ export default function SignIn() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#000000' },
   content: { flex: 1, paddingHorizontal: 24, paddingTop: 8 },
-  backRow: { height: 48, zIndex: 30, justifyContent: 'center', alignItems: 'flex-start' },
-  backButton: { minWidth: 80, minHeight: 44, justifyContent: 'center' },
   scrollContent: { flexGrow: 1, justifyContent: 'center', paddingVertical: 20, gap: 14 },
   hero: { alignItems: 'center', paddingVertical: 12 },
   brand: { alignItems: 'center' },
@@ -267,6 +256,8 @@ const styles = StyleSheet.create({
   actions: { gap: 16 },
   card: { paddingVertical: 12 },
   title: { marginTop: 14, textAlign: 'center', color: '#FFFFFF', fontSize: 25, fontWeight: '900', letterSpacing: -0.5 },
+  step: { marginTop: 16, color: colors.lime, fontSize: 12, fontWeight: '800', letterSpacing: 1 },
+  subtitle: { marginTop: 8, color: '#BEC4CE', fontSize: 15, textAlign: 'center', lineHeight: 22 },
   appleButton: { width: '100%', height: 48 },
   googleButton: { height: 48, marginTop: 10, alignItems: 'center', justifyContent: 'center', borderRadius: 17, backgroundColor: '#FFFFFF' },
   googleText: { color: '#000000', fontSize: 18, fontWeight: '700' },

@@ -20,5 +20,5 @@ assert.match(file, /AppleAuthenticationButtonType\.SIGN_UP/);
 assert.match(file, /Sign up with Google/);
 assert.match(file, /const GOOGLE_REDIRECT = 'waits:\/\/sign-in'/);
 assert.doesNotMatch(file, /phone-pad|Phone Number|Sign in with Phone/i);
-assert.match(fs.readFileSync('src/app/onboarding.tsx', 'utf8'), /router\.replace\('\/\(auth\)\/sign-in'\)/);
+assert.match(fs.readFileSync('src/app/onboarding.tsx', 'utf8'), /<Redirect href="\/\(auth\)\/sign-in"/);
 console.log('Native onboarding sign-in source checks passed: black screen, one unboxed transparent approved logo, unchanged Apple/Google/email options and callback. Physical iPhone rendering not tested.');

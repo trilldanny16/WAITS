@@ -7,6 +7,7 @@ import { supabase } from '@/lib/supabase'
 export type MobileProfile = {
   id: string
   display_name: string | null
+  username: string | null
   home_gym: string | null
   city: string | null
   onboarding_completed: boolean
@@ -18,6 +19,8 @@ type AuthState = {
   user: User | null
   profile: MobileProfile | null
   loading: boolean
+  profileLoading: boolean
+  profileError: string | null
   refreshProfile: () => Promise<void>
   signOut: () => Promise<void>
 }
@@ -28,20 +31,34 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [session, setSession] = useState<Session | null>(null)
   const [profile, setProfile] = useState<MobileProfile | null>(null)
   const [loading, setLoading] = useState(true)
+  const [profileLoading, setProfileLoading] = useState(false)
+  const [profileError, setProfileError] = useState<string | null>(null)
+  const profileRequest = useRef(0)
   const currentUserId = useRef<string | null>(null)
 
   const loadProfile = useCallback(async (userId?: string) => {
     const id = userId ?? currentUserId.current
+    const request = ++profileRequest.current
     if (!id) {
       setProfile(null)
+      setProfileLoading(false)
+      setProfileError(null)
       return
     }
-    const { data } = await supabase
-      .from('profiles')
-      .select('id,display_name,home_gym,city,onboarding_completed,is_pro')
-      .eq('id', id)
-      .maybeSingle<MobileProfile>()
-    if (currentUserId.current === id) setProfile(data ?? null)
+    setProfileLoading(true)
+    setProfileError(null)
+    try {
+      const { data, error } = await supabase.from('profiles')
+        .select('id,display_name,username,home_gym,city,onboarding_completed,is_pro')
+        .eq('id', id).maybeSingle<MobileProfile>()
+      if (error) throw error
+      if (currentUserId.current === id && profileRequest.current === request) setProfile(data ?? null)
+    } catch (error) {
+      if (currentUserId.current === id && profileRequest.current === request) setProfileError('Your profile could not load.')
+      throw error
+    } finally {
+      if (currentUserId.current === id && profileRequest.current === request) setProfileLoading(false)
+    }
   }, [])
 
   useEffect(() => {
@@ -67,9 +84,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
       setSession(nextSession)
       if (identityChanged) setProfile(null)
       void identifyAdaptyUser(nextSession?.user.id ?? null).catch(() => console.warn('Purchase account could not initialize.'))
-      if (!nextSession) setProfile(null)
+      if (!nextSession) { void loadProfile(); setProfile(null) }
       else {
-        void loadProfile(nextSession.user.id)
+        void loadProfile(nextSession.user.id).catch(() => undefined)
       }
       setLoading(false)
     })
@@ -93,6 +110,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
     user: session?.user ?? null,
     profile,
     loading,
+    profileLoading,
+    profileError,
     refreshProfile: () => loadProfile(),
     signOut: async () => {
       setLoading(true)
@@ -102,7 +121,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
         throw error
       }
     },
-  }), [session, profile, loading, loadProfile])
+  }), [session, profile, loading, profileLoading, profileError, loadProfile])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
