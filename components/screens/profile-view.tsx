@@ -796,6 +796,56 @@ export function ProfileView({ userId, asTab = false }: { userId: string; asTab?:
           )}
         </div>
 
+        {scheduleLocked ? (
+          <div className="mt-6 flex flex-col items-center rounded-3xl bg-card px-6 py-10 text-center ring-1 ring-border">
+            <span className="flex size-14 items-center justify-center rounded-full bg-secondary text-muted-foreground">
+              <Lock size={24} />
+            </span>
+            <h2 className="mt-3 text-base font-bold text-foreground">{locked ? 'This account is private' : 'Weekly Schedule Locked'}</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              You and {user.name.split(' ')[0]} must follow each other to view their weekly schedule.
+            </p>
+          </div>
+        ) : (
+          <>
+            {/* Weekly schedule */}
+            <section className="mt-6">
+              <h2 className="mb-3 px-1 text-center text-xs font-bold uppercase tracking-widest text-muted-foreground">
+                Weekly Schedule
+              </h2>
+              <div className="space-y-1.5 rounded-3xl bg-card p-3 ring-1 ring-border">
+                {WEEK_LABELS.map((label, i) => {
+                  const items = weekMap[i]
+                  return (
+                    <div key={label} className="flex items-center gap-3">
+                      <span className="w-9 shrink-0 text-center text-xs font-bold text-muted-foreground">
+                        {WEEK_LABELS[i]}
+                      </span>
+                      <div className="flex min-h-9 flex-1 flex-wrap items-center gap-1.5">
+                        {items.length === 0 ? (
+                          <span className="text-xs text-muted-foreground/60">Rest</span>
+                        ) : (
+                          items.map((w) => (
+                            <button
+                              key={w.id}
+                              type="button"
+                              onClick={() => openWorkout(w.id)}
+                              className="inline-flex items-center gap-1.5 rounded-full bg-lime px-2.5 py-1 text-xs font-bold text-lime-foreground"
+                            >
+                              <WorkoutTypeIcon type={w.types[0]} size={12} />
+                              {w.types.join(' + ')} · {formatTime(w.time)}
+                            </button>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </section>
+          </>
+        )}
+
         {/* Reliability & stats (Waits Pro) */}
         {!locked ? (
           <section className="mt-6">
@@ -941,56 +991,6 @@ export function ProfileView({ userId, asTab = false }: { userId: string; asTab?:
             )}
           </section>
         ) : null}
-
-        {scheduleLocked ? (
-          <div className="mt-6 flex flex-col items-center rounded-3xl bg-card px-6 py-10 text-center ring-1 ring-border">
-            <span className="flex size-14 items-center justify-center rounded-full bg-secondary text-muted-foreground">
-              <Lock size={24} />
-            </span>
-            <h2 className="mt-3 text-base font-bold text-foreground">{locked ? 'This account is private' : 'Weekly Schedule Locked'}</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              You and {user.name.split(' ')[0]} must follow each other to view their weekly schedule.
-            </p>
-          </div>
-        ) : (
-          <>
-            {/* Weekly schedule */}
-            <section className="mt-6">
-              <h2 className="mb-3 px-1 text-center text-xs font-bold uppercase tracking-widest text-muted-foreground">
-                Weekly Schedule
-              </h2>
-              <div className="space-y-1.5 rounded-3xl bg-card p-3 ring-1 ring-border">
-                {WEEK_LABELS.map((label, i) => {
-                  const items = weekMap[i]
-                  return (
-                    <div key={label} className="flex items-center gap-3">
-                      <span className="w-9 shrink-0 text-center text-xs font-bold text-muted-foreground">
-                        {WEEK_LABELS[i]}
-                      </span>
-                      <div className="flex min-h-9 flex-1 flex-wrap items-center gap-1.5">
-                        {items.length === 0 ? (
-                          <span className="text-xs text-muted-foreground/60">Rest</span>
-                        ) : (
-                          items.map((w) => (
-                            <button
-                              key={w.id}
-                              type="button"
-                              onClick={() => openWorkout(w.id)}
-                              className="inline-flex items-center gap-1.5 rounded-full bg-lime px-2.5 py-1 text-xs font-bold text-lime-foreground"
-                            >
-                              <WorkoutTypeIcon type={w.types[0]} size={12} />
-                              {w.types.join(' + ')} · {formatTime(w.time)}
-                            </button>
-                          ))
-                        )}
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            </section>
-          </>
-        )}
       </div>
     </div>
   )

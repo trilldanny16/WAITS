@@ -7,72 +7,13 @@ import {
   FREE_MAX_PARTICIPANTS,
   FREE_MAX_ACTIVE_WORKOUTS,
 } from '../store'
-import { todayISO, weekdayShort, formatTime, timeToMinutes } from '@/lib/date-utils'
+import { weekdayShort, formatTime } from '@/lib/date-utils'
+import { localWorkoutDate, nextWorkoutDates, workoutTimeOptions } from '@/lib/workout-time-options'
 import { useNav } from '../navigation'
 import { WorkoutTypeIcon } from '../workout-type-icon'
 import { GYMS, WORKOUT_CATEGORIES, type Visibility, type WorkoutType } from '@/lib/types'
 
 import { cn } from '@/lib/utils'
-
-function next7Days(): string[] {
-  return Array.from({ length: 7 }, (_, i) => {
-    const d = new Date()
-    d.setDate(d.getDate() + i)
-    return d.toISOString().slice(0, 10)
-  })
-}
-
-function timeToHHMM(date: Date): string {
-  const h = String(date.getHours()).padStart(2, '0')
-  const m = String(date.getMinutes()).padStart(2, '0')
-  return `${h}:${m}`
-}
-
-function addMinutesToTime(time: string, minutesToAdd: number): string {
-  const [h, m] = time.split(':').map(Number)
-  const date = new Date()
-  date.setHours(h, m + minutesToAdd, 0, 0)
-  return timeToHHMM(date)
-}
-
-function roundUpToNextHalfHour(date: Date): Date {
-  const result = new Date(date)
-  result.setSeconds(0)
-  result.setMilliseconds(0)
-  const minutes = result.getMinutes()
-  if (minutes === 0 || minutes === 30) return result
-  if (minutes < 30) {
-    result.setMinutes(30)
-  } else {
-    result.setHours(result.getHours() + 1)
-    result.setMinutes(0)
-  }
-  return result
-}
-
-function getEarliestBookingTime(now: Date): string {
-  const nextSlot = roundUpToNextHalfHour(now)
-  const diffMinutes = (nextSlot.getTime() - now.getTime()) / 60000
-  if (diffMinutes >= 30) {
-    return timeToHHMM(nextSlot)
-  }
-  const laterSlot = new Date(nextSlot)
-  laterSlot.setMinutes(nextSlot.getMinutes() + 30)
-  return timeToHHMM(laterSlot)
-}
-
-function generateHalfHourTimes(): string[] {
-  const times: string[] = []
-  const date = new Date()
-  date.setHours(0, 0, 0, 0)
-  for (let i = 0; i < 48; i += 1) {
-    times.push(timeToHHMM(date))
-    date.setMinutes(date.getMinutes() + 30)
-  }
-  return times
-}
-
-const ALL_HALF_HOUR_TIMES = generateHalfHourTimes()
 
 function FieldLabel({ children }: { children: React.ReactNode }) {
   return (
@@ -89,7 +30,6 @@ export function CreateWorkout() {
   const participantCap = isPremium ? Number.POSITIVE_INFINITY : FREE_MAX_PARTICIPANTS
   const atWorkoutLimit = !isPremium && activeHostedCount >= FREE_MAX_ACTIVE_WORKOUTS
 
-  const days = next7Days()
   const [gymName, setGymName] = useState('')
   const [showGymNameDropdown, setShowGymNameDropdown] = useState(false)
   const gymNameOptions = Array.from(new Set(GYMS.map((g) => g.name)))
@@ -98,9 +38,9 @@ export function CreateWorkout() {
   )
 
   const [gymAddress, setGymAddress] = useState('')
-  const [date, setDate] = useState(todayISO())
+  const [date, setDate] = useState(() => localWorkoutDate(new Date()))
   const [now, setNow] = useState(() => new Date())
-  const [time, setTime] = useState(() => getEarliestBookingTime(new Date()))
+  const [time, setTime] = useState(() => { const now = new Date(); return workoutTimeOptions(localWorkoutDate(now), now)[0] ?? '00:00' })
   const [types, setTypes] = useState<WorkoutType[]>(['Legs'])
   const [notes, setNotes] = useState('')
   const [showAddressDropdown, setShowAddressDropdown] = useState(false)
@@ -121,26 +61,22 @@ export function CreateWorkout() {
     return () => clearInterval(interval)
   }, [])
 
-  const today = todayISO()
+  const days = nextWorkoutDates(now)
+  const today = localWorkoutDate(now)
   const isToday = date === today
-  const earliestTodayTime = getEarliestBookingTime(now)
-  const minTimeToday = earliestTodayTime
+  const todayTimes = workoutTimeOptions(today, now)
+  const minTimeToday = todayTimes[0] ?? '23:59'
   const maxTimeToday = '23:59'
-
-  const isTimeAllowed = (t: string) => {
-    if (!isToday) return true
-    return t >= minTimeToday && t <= maxTimeToday
+  const quickTimes = workoutTimeOptions(date, now)
+  const isTimeAllowed = (value: string) => {
+    if (!/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(value) || date < today) return false
+    return !isToday || (todayTimes.length > 0 && value >= minTimeToday && value <= maxTimeToday)
   }
 
-  const quickTimes = isToday
-    ? ALL_HALF_HOUR_TIMES.filter((t) => t >= minTimeToday).slice(0, 12)
-    : ALL_HALF_HOUR_TIMES.slice(0, 12)
-
   useEffect(() => {
-    if (isToday && time < minTimeToday) {
-      setTime(minTimeToday)
-    }
-  }, [date, time, isToday, minTimeToday])
+    if (date < today) setDate(today)
+    if (isToday && todayTimes.length > 0 && time < minTimeToday) setTime(minTimeToday)
+  }, [date, today, time, isToday, minTimeToday, todayTimes.length])
   const [visibility, setVisibility] = useState<Visibility>('friends')
   const [recurring, setRecurring] = useState<'none' | 'daily' | 'weekly'>('none')
   const [creating, setCreating] = useState(false)
@@ -155,10 +91,10 @@ export function CreateWorkout() {
       })
       return
     }
-    if (isToday && !isTimeAllowed(time)) {
+    if (!isTimeAllowed(time)) {
       pushToast({
         title: 'Invalid time',
-        body: 'Choose a time within the next hour and not in the past.',
+        body: isToday && todayTimes.length === 0 ? 'No booking times remain today. Choose another date.' : 'Choose an available time at least 30 minutes from now.',
       })
       return
     }
@@ -344,6 +280,7 @@ export function CreateWorkout() {
             <label className="flex shrink-0 items-center rounded-2xl bg-card px-3 text-sm font-semibold text-card-foreground ring-1 ring-border">
               <input
                 type="time"
+                disabled={isToday && todayTimes.length === 0}
                 value={time}
                 min={isToday ? minTimeToday : '00:00'}
                 max={isToday ? maxTimeToday : '23:59'}
@@ -354,6 +291,8 @@ export function CreateWorkout() {
             </label>
           </div>
         </div>
+
+        {quickTimes.length === 0 ? <p className="text-xs text-muted-foreground">No booking times remain today. Choose another date.</p> : null}
 
         {/* Type */}
         <div>
