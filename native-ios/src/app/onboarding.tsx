@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { SvgXml } from 'react-native-svg'
 import { WAITS_CLOCK_LOGO_XML } from '../../assets/waits-clock-logo'
 import { useAuth } from '@/providers/AuthProvider'
+import { FirstWorkoutGuide } from '@/components/FirstWorkoutGuide'
 import usCities from '@/data/us-cities.json'
 import { completeOnboarding, emptyOnboardingDraft, loadOnboardingDraft, saveOnboardingDraft, validateOnboarding, type OnboardingDraft } from '@/features/onboarding/draft'
 
@@ -15,6 +16,7 @@ export default function Onboarding() {
   const [cityQuery, setCityQuery] = useState('')
   const [choosingCity, setChoosingCity] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [showGuide, setShowGuide] = useState(false)
   const savingRef = useRef(false)
   const [message, setMessage] = useState<string | null>(null)
   const usernameInput = useRef<TextInput>(null)
@@ -51,8 +53,8 @@ export default function Onboarding() {
     try {
       await saveOnboardingDraft(user.id, draft).catch(() => undefined)
       await completeOnboarding(user.id, draft)
-      await refreshProfile()
-      router.replace('/')
+      setShowGuide(true)
+      await refreshProfile().catch(() => undefined)
     } catch (error) {
       setMessage(error && typeof error === 'object' && 'code' in error && error.code === '23505'
         ? 'That username is taken. Try another one.'
@@ -61,6 +63,7 @@ export default function Onboarding() {
   }
 
   if (!loading && !user) return <Redirect href="/(auth)/sign-in" />
+  if (showGuide && user) return <FirstWorkoutGuide onFinish={() => router.replace('/')} />
   if (!loading && !profileLoading && profile?.onboarding_completed) return <Redirect href="/" />
   if (profileError) return <SafeAreaView style={styles.screen}><View style={styles.center}>
     <Text style={styles.title}>Let’s try that again</Text><Text style={styles.subtitle}>Your profile couldn’t load. Check your connection.</Text>
@@ -88,7 +91,7 @@ export default function Onboarding() {
           </ScrollView> : null}
           <Text style={styles.hint}>Used to help you find nearby workouts. City data: Countries States Cities Database · ODbL 1.0.</Text>
         </View>
-        <View style={styles.optionalNote}><Text style={styles.noteTitle}>The rest can wait.</Text><Text style={styles.noteBody}>Add a bio in Edit Profile and set up your schedule in the app whenever you’re ready.</Text></View>
+        <View style={styles.optionalNote}><Text style={styles.noteTitle}>You’re ready to get started.</Text><Text style={styles.noteBody}>You can add a bio and update your schedule anytime from your profile.</Text></View>
         {message ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.message}>{message}</Text> : null}
         <Pressable accessibilityRole="button" accessibilityState={{ disabled: saving, busy: saving }} disabled={saving} onPress={() => void finish()} style={[styles.primary, saving && styles.disabled]}>{saving ? <ActivityIndicator color="#080808" /> : <Text style={styles.primaryText}>Start using WAITS</Text>}</Pressable>
         <Pressable disabled={saving} accessibilityRole="button" onPress={() => void signOut().catch(() => setMessage('Couldn’t sign out. Try again.'))} style={styles.switchAccount}><Text style={styles.switchText}>Use a different account</Text></Pressable>
