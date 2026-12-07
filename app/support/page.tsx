@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { WAITS_LEGAL_URLS } from '@/lib/supabase-functions'
 
 export const metadata = {
   title: 'Support — WAITS',
@@ -33,8 +34,8 @@ export default function SupportPage() {
       </div>
 
       <div className="mt-10 flex flex-wrap gap-4 text-sm font-bold">
-        <Link className="text-primary" href="/privacy">Privacy Policy</Link>
-        <Link className="text-primary" href="/terms">Terms of Service</Link>
+        <Link className="text-primary" href={WAITS_LEGAL_URLS.privacy}>Privacy Policy</Link>
+        <Link className="text-primary" href={WAITS_LEGAL_URLS.terms}>Terms of Service</Link>
       </div>
     </main>
   )

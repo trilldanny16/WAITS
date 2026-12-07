@@ -15,6 +15,7 @@ import {
 import { useNav } from '../navigation'
 import { useStore } from '../store'
 import { supabase } from '@/lib/supabase-client'
+import { WAITS_LEGAL_URLS } from '@/lib/supabase-functions'
 
 export function SettingsBilling() {
   const { back, openPaywall } = useNav()
@@ -70,13 +71,9 @@ export function SettingsBilling() {
       return
     }
     try {
-      const response = await fetch('/api/account/delete', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${session.access_token}` },
-      })
-      const result = await response.json()
-      if (!response.ok) throw new Error(result.error ?? 'Account deletion failed.')
-      await supabase.auth.signOut()
+      const { data, error } = await supabase.functions.invoke('account-delete')
+      if (error || data?.deleted !== true) throw new Error('Account deletion could not be completed.')
+      await supabase.auth.signOut({ scope: 'local' })
       window.location.assign('/')
     } catch (error) {
       pushToast({ title: 'Account not deleted', body: error instanceof Error ? error.message : 'Please try again.' })
@@ -148,8 +145,8 @@ export function SettingsBilling() {
             Legal &amp; Privacy
           </h2>
           <div className="overflow-hidden rounded-3xl bg-card ring-1 ring-border">
-            <SettingsLink href="/privacy" icon={ShieldCheck} title="Privacy Policy" body="How WAITS collects and protects information" />
-            <SettingsLink href="/terms" icon={FileText} title="Terms of Service" body="Rules and conditions for using WAITS" />
+            <SettingsLink href={WAITS_LEGAL_URLS.privacy} icon={ShieldCheck} title="Privacy Policy" body="How WAITS collects and protects information" />
+            <SettingsLink href={WAITS_LEGAL_URLS.terms} icon={FileText} title="Terms of Service" body="Rules and conditions for using WAITS" />
           </div>
         </section>
 
