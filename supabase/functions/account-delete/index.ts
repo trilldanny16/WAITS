@@ -23,13 +23,13 @@ async function removeUserTree(admin: SupabaseClient, bucket: string, userId: str
 
   while (pending.length > 0) {
     const prefix = pending.pop()!
+    const files: string[] = []
+    let offset = 0
 
     while (true) {
-      // Always restart at offset zero because successful deletions compact the
-      // remaining page. Advancing the offset would skip objects.
       const { data, error } = await admin.storage.from(bucket).list(prefix, {
         limit: PAGE_SIZE,
-        offset: 0,
+        offset,
         sortBy: { column: 'name', order: 'asc' },
       })
       if (error) {
@@ -38,20 +38,21 @@ async function removeUserTree(admin: SupabaseClient, bucket: string, userId: str
       }
       if (!data?.length) break
 
-      const files: string[] = []
       for (const item of data) {
         const path = `${prefix}/${item.name}`
         if (item.id) files.push(path)
         else pending.push(path)
       }
 
-      if (files.length > 0) {
-        const { error: removeError } = await admin.storage.from(bucket).remove(files)
-        if (removeError) throw removeError
-      }
+      if (data.length < PAGE_SIZE) break
+      offset += PAGE_SIZE
+    }
 
-      // A page containing only folders will never shrink through file removal.
-      if (files.length === 0) break
+    for (let index = 0; index < files.length; index += PAGE_SIZE) {
+      const { error: removeError } = await admin.storage
+        .from(bucket)
+        .remove(files.slice(index, index + PAGE_SIZE))
+      if (removeError) throw removeError
     }
   }
 }
