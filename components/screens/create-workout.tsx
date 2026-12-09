@@ -10,9 +10,10 @@ import {
 import { todayISO, weekdayShort, formatTime, timeToMinutes } from '@/lib/date-utils'
 import { useNav } from '../navigation'
 import { WorkoutTypeIcon } from '../workout-type-icon'
-import { GYMS, WORKOUT_CATEGORIES, type Visibility, type WorkoutType } from '@/lib/types'
+import { WORKOUT_CATEGORIES, type Visibility, type WorkoutType } from '@/lib/types'
 
 import { cn } from '@/lib/utils'
+import { verifiedGymMatches, type GymSuggestion } from '@/lib/gym-search'
 
 function next7Days(): string[] {
   return Array.from({ length: 7 }, (_, i) => {
@@ -91,27 +92,90 @@ export function CreateWorkout() {
 
   const days = next7Days()
   const [gymName, setGymName] = useState('')
-  const [showGymNameDropdown, setShowGymNameDropdown] = useState(false)
-  const gymNameOptions = Array.from(new Set(GYMS.map((g) => g.name)))
-  const gymNameSuggestions = gymNameOptions.filter((name) =>
-    name.toLowerCase().includes(gymName.trim().toLowerCase()),
-  )
-
   const [gymAddress, setGymAddress] = useState('')
+  const [focusedGymField, setFocusedGymField] = useState<'name' | 'address' | null>(null)
+  const [placeSearch, setPlaceSearch] = useState<{
+    query: string
+    mode: 'name' | 'address'
+    results: GymSuggestion[]
+    unavailable?: boolean
+  } | null>(null)
+  const gymQuery = focusedGymField === 'name' ? gymName.trim() : gymAddress.trim()
+  const currentSearch = placeSearch?.query === gymQuery && placeSearch.mode === focusedGymField
+    ? placeSearch : null
+  const localGyms = verifiedGymMatches(gymQuery)
+  const gymSuggestions = [...localGyms, ...(currentSearch?.results ?? [])]
+  const isSearching = !!focusedGymField && gymQuery.length >= 4 && gymQuery.length <= 120 && !currentSearch
+
+  useEffect(() => {
+    if (!focusedGymField || gymQuery.length < 4 || gymQuery.length > 120) return
+    const mode = focusedGymField
+    const controller = new AbortController()
+    const timer = setTimeout(async () => {
+      try {
+        const result = await fetch(`/api/gyms?${new URLSearchParams({ q: gymQuery, mode })}`, {
+          signal: controller.signal,
+        })
+        if (!result.ok) throw new Error('Place search unavailable')
+        const data = await result.json() as { results: GymSuggestion[] }
+        if (!controller.signal.aborted) setPlaceSearch({ query: gymQuery, mode, results: data.results })
+      } catch {
+        if (!controller.signal.aborted) setPlaceSearch({ query: gymQuery, mode, results: [], unavailable: true })
+      }
+    }, 650)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [focusedGymField, gymQuery])
+
+  function selectGym(gym: GymSuggestion) {
+    if (gym.name) setGymName(gym.name)
+    setGymAddress(gym.address)
+    setFocusedGymField(null)
+  }
+
+  function gymDropdown() {
+    if (gymSuggestions.length === 0 && !isSearching && !currentSearch) return null
+    return (
+      <div className="absolute left-0 right-0 top-full z-20 mt-2 max-h-56 overflow-auto rounded-2xl border border-border bg-card shadow-lg">
+        {gymSuggestions.map((gym) => (
+          <button
+            key={gym.address}
+            type="button"
+            onPointerDown={(event) => event.preventDefault()}
+            onClick={() => selectGym(gym)}
+            className="w-full border-b border-border px-4 py-3 text-left text-sm text-foreground transition hover:bg-primary/10"
+          >
+            {gym.name && <p className="font-semibold">{gym.name}</p>}
+            <p className={gym.name ? 'text-xs text-muted-foreground' : 'font-medium'}>{gym.address}</p>
+          </button>
+        ))}
+        {isSearching && <p role="status" className="px-4 py-3 text-xs text-muted-foreground">Searching…</p>}
+        {!isSearching && gymSuggestions.length === 0 && (
+          <p role="status" className="px-4 py-3 text-xs text-muted-foreground">
+            {currentSearch?.unavailable ? 'Search is temporarily unavailable.' : 'No match? Try adding the city or ZIP.'}
+            {' You can enter the gym name and address yourself.'}
+          </p>
+        )}
+        {gymSuggestions.some((gym) => gym.source === 'openstreetmap') && (
+          <a
+            href="https://www.openstreetmap.org/copyright"
+            className="block px-4 py-2 text-xs text-muted-foreground underline"
+            target="_blank"
+            rel="noreferrer"
+            onPointerDown={(event) => event.preventDefault()}
+          >© OpenStreetMap contributors</a>
+        )}
+      </div>
+    )
+  }
+
   const [date, setDate] = useState(todayISO())
   const [now, setNow] = useState(() => new Date())
   const [time, setTime] = useState(() => getEarliestBookingTime(new Date()))
   const [types, setTypes] = useState<WorkoutType[]>(['Legs'])
   const [notes, setNotes] = useState('')
-  const [showAddressDropdown, setShowAddressDropdown] = useState(false)
-
-  const gymAddressSuggestions = GYMS.filter((gym) => {
-    const query = gymAddress.trim().toLowerCase()
-    if (!query) return false
-    return [gym.address, gym.city, gym.zip ?? '', gym.name].some((value) =>
-      value.toLowerCase().includes(query),
-    )
-  })
   const [maxParticipants, setMax] = useState(3)
   const toggleType = (t: WorkoutType) =>
     setTypes((prev) => (prev.includes(t) ? prev.filter((x) => x !== t) : [...prev, t]))
@@ -213,80 +277,54 @@ export function CreateWorkout() {
         <div>
           <div className="space-y-4">
             <div className="relative">
-              <label className="block text-sm font-medium text-muted-foreground">
+              <label htmlFor="workout-gym-name" className="block text-sm font-medium text-muted-foreground">
                 Gym Name
               </label>
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                 Choose a gym where attendees already have membership or guest access. WAITS does not provide gym entry.
               </p>
               <input
+                id="workout-gym-name"
                 type="text"
+                autoComplete="off"
                 value={gymName}
                 onChange={(e) => {
                   setGymName(e.target.value)
-                  setShowGymNameDropdown(true)
+                  setFocusedGymField('name')
                 }}
-                onFocus={() => setShowGymNameDropdown(true)}
-                onBlur={() => setTimeout(() => setShowGymNameDropdown(false), 150)}
-                placeholder="LA Fitness, YouFit, Crunch Fitness, etc."
+                onFocus={() => setFocusedGymField('name')}
+                onBlur={(event) => {
+                  if (!event.currentTarget.parentElement?.contains(event.relatedTarget)) setFocusedGymField(null)
+                }}
+                placeholder="Gym name, e.g. EōS Fitness Boynton Beach"
                 className="mt-2 w-full rounded-2xl border border-border bg-card px-4 py-3 text-sm text-card-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
-              {showGymNameDropdown && gymNameSuggestions.length > 0 ? (
-                <div className="absolute left-0 right-0 top-full z-20 mt-2 max-h-56 overflow-auto rounded-2xl border border-border bg-card shadow-lg">
-                  {gymNameSuggestions.map((name) => (
-                    <button
-                      key={name}
-                      type="button"
-                      onClick={() => {
-                        setGymName(name)
-                        setShowGymNameDropdown(false)
-                      }}
-                      className="w-full border-b border-border px-4 py-3 text-left text-sm text-foreground transition hover:bg-primary/10"
-                    >
-                      {name}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
+              {focusedGymField === 'name' && gymDropdown()}
             </div>
 
             <div className="relative mt-2">
-              <label className="block text-sm font-medium text-muted-foreground">
+              <label htmlFor="workout-gym-address" className="block text-sm font-medium text-muted-foreground">
                 Gym Address
               </label>
               <input
+                id="workout-gym-address"
                 type="text"
+                autoComplete="off"
                 value={gymAddress}
                 onChange={(e) => {
                   setGymAddress(e.target.value)
-                  setShowAddressDropdown(true)
+                  setFocusedGymField('address')
                 }}
-                onFocus={() => setShowAddressDropdown(true)}
-                onBlur={() => setTimeout(() => setShowAddressDropdown(false), 150)}
+                onFocus={() => setFocusedGymField('address')}
+                onBlur={(event) => {
+                  if (!event.currentTarget.parentElement?.contains(event.relatedTarget)) setFocusedGymField(null)
+                }}
                 placeholder="123 Main St, Boynton Beach, FL 33435"
                 className="mt-2 w-full rounded-2xl border border-border bg-card px-4 py-3 text-sm text-card-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
-              {showAddressDropdown && gymAddressSuggestions.length > 0 ? (
-                <div className="absolute left-0 right-0 top-full z-20 mt-2 max-h-56 overflow-auto rounded-2xl border border-border bg-card shadow-lg">
-                  {gymAddressSuggestions.map((gym) => (
-                    <button
-                      key={`${gym.name}-${gym.address}`}
-                      type="button"
-                      onClick={() => {
-                        setGymAddress(gym.address)
-                        setGymName(gym.name)
-                        setShowAddressDropdown(false)
-                      }}
-                      className="w-full border-b border-border px-4 py-3 text-left text-sm text-foreground transition hover:bg-primary/10"
-                    >
-                      <p className="font-semibold">{gym.name}</p>
-                      <p className="text-xs text-muted-foreground">{gym.address}</p>
-                    </button>
-                  ))}
-                </div>
-              ) : null}
+              {focusedGymField === 'address' && gymDropdown()}
               <p className="mt-2 text-xs text-muted-foreground">
-                Enter full address, city, state, and zip for any commercial gym nationwide.
+                Can’t find your gym? Enter its full street address, city, state, and ZIP.
               </p>
             </div>
  
